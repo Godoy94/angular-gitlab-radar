@@ -1,0 +1,68 @@
+<main class="page">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Salvos neste navegador</p>
+      <h1>Projetos favoritos</h1>
+      <p class="hero__text">
+        {{ favoritesService.count() }}
+        {{ favoritesService.count() === 1 ? 'projeto favorito' : 'projetos favoritos' }}
+        @if (favoritesService.count()) {
+          · ★ {{ formatNumber(totalStars()) }} estrelas somadas
+        }
+      </p>
+    </div>
+    <a class="btn btn--ghost" routerLink="/">← Voltar ao radar</a>
+  </section>
+
+  @if (!favoritesService.count()) {
+    <div class="state panel">
+      <span aria-hidden="true">★</span>
+      <p>Você ainda não tem favoritos. No radar, clique em “☆ Favoritar” em um projeto para salvá-lo aqui.</p>
+      <a class="btn btn--primary" routerLink="/">Explorar projetos</a>
+    </div>
+  } @else {
+    <section class="panel toolbar" aria-label="Filtros dos favoritos">
+      <label class="field field--grow">
+        <span>Filtrar favoritos</span>
+        <input type="search" [formControl]="search" placeholder="Nome, caminho ou descrição" />
+      </label>
+      <label class="field">
+        <span>Ordenar por</span>
+        <select [formControl]="sortControl">
+          <option value="saved">Mais recentes salvos</option>
+          <option value="stars">Mais estrelas</option>
+          <option value="name">Nome (A–Z)</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn--danger" (click)="clear()">
+        {{ confirmClear() ? 'Confirmar limpeza' : 'Limpar favoritos' }}
+      </button>
+    </section>
+
+    @if (!filtered().length) {
+      <div class="state panel">
+        <span aria-hidden="true">🧹</span>
+        <p>Nenhum favorito corresponde ao filtro.</p>
+      </div>
+    } @else {
+      <ul class="cards cards--grid">
+        @for (p of filtered(); track p.id) {
+          <li class="card">
+            <div class="card__meta">
+              <span class="badge">★ {{ formatCompact(p.stars) }}</span>
+              <span>⑂ {{ formatCompact(p.forks) }}</span>
+              <span>· {{ relativeTime(p.lastActivity) }}</span>
+            </div>
+            <h2 class="card__title"><a [href]="p.webUrl" target="_blank" rel="noopener">{{ p.name }}</a></h2>
+            <p class="card__authors">{{ p.path }}</p>
+            <p class="project__desc">{{ p.description }}</p>
+            <div class="card__actions">
+              <a class="btn btn--link" [href]="p.webUrl" target="_blank" rel="noopener">GitLab ↗</a>
+              <button type="button" class="btn btn--danger" (click)="remove(p.id)">Remover</button>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+</main>

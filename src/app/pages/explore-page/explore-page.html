@@ -1,0 +1,245 @@
+<main class="page">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">GitLab · API pública v4</p>
+      <h1>Radar de projetos open-source no GitLab</h1>
+      <p class="hero__text">
+        Explore projetos públicos do GitLab, busque por tecnologia, ordene por estrelas ou atividade, abra a ficha do
+        repositório com linguagens e salve seus favoritos.
+      </p>
+    </div>
+    <a class="hero__saved" routerLink="/favoritos">
+      <span aria-hidden="true">★</span>
+      <span><strong>{{ favoritesService.count() }}</strong> favoritos</span>
+    </a>
+  </section>
+
+  <section class="panel search" aria-labelledby="search-title">
+    <h2 id="search-title" class="sr-only">Busca de projetos</h2>
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <div class="search__row">
+        <label class="field field--grow">
+          <span>Buscar projetos</span>
+          <input type="search" formControlName="search" placeholder="Ex.: angular, kubernetes, rust" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span>Ordenar por</span>
+          <select formControlName="orderBy" (change)="changeOrder()">
+            @for (o of orderOptions; track o.value) {
+              <option [value]="o.value">{{ o.label }}</option>
+            }
+          </select>
+        </label>
+        <button type="submit" class="btn btn--primary" [disabled]="loading()">
+          {{ loading() ? 'Buscando…' : 'Buscar' }}
+        </button>
+      </div>
+    </form>
+    <div class="chips" aria-label="Sugestões de busca">
+      <span class="chips__label">Sugestões:</span>
+      @for (s of suggestions; track s) {
+        <button type="button" class="chip" (click)="useSuggestion(s)">{{ s }}</button>
+      }
+    </div>
+  </section>
+
+  <div class="layout" [class.layout--detail]="!!selected()">
+    <section class="results" aria-labelledby="results-title" [attr.aria-busy]="loading()">
+      <div class="results__head">
+        <h2 id="results-title">
+          @if (!loading() && !error()) {
+            @if (total() !== null) {
+              {{ formatNumber(total()!) }} projetos
+            } @else {
+              {{ projects().length }} projetos nesta página
+            }
+            @if (searchedTerm()) {
+              para “{{ searchedTerm() }}”
+            }
+          } @else {
+            Projetos
+          }
+        </h2>
+        @if (projects().length && !loading()) {
+          <span class="muted">★ {{ formatNumber(starsOnPage()) }} estrelas somadas nesta página</span>
+        }
+      </div>
+
+      @if (projects().length && !loading() && !error()) {
+        <div class="panel refine">
+          <label class="field field--grow">
+            <span>Refinar nesta página</span>
+            <input type="search" [formControl]="refine" placeholder="Nome, caminho ou descrição" />
+          </label>
+          <label class="field">
+            <span>Mínimo de estrelas</span>
+            <input type="number" min="0" [formControl]="minStars" inputmode="numeric" />
+          </label>
+        </div>
+        @if (topics().length) {
+          <div class="chips" aria-label="Filtrar por tópico">
+            <span class="chips__label">Tópicos:</span>
+            @for (t of topics(); track t.topic) {
+              <button
+                type="button"
+                class="chip"
+                [class.chip--active]="topic() === t.topic"
+                [attr.aria-pressed]="topic() === t.topic"
+                (click)="toggleTopic(t.topic)"
+              >
+                {{ t.topic }} · {{ t.count }}
+              </button>
+            }
+          </div>
+        }
+      }
+
+      @if (loading()) {
+        <div class="state" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <p>Consultando projetos no GitLab…</p>
+        </div>
+      } @else if (error(); as msg) {
+        <div class="state state--error" role="alert">
+          <span aria-hidden="true">⚠️</span>
+          <p>{{ msg }}</p>
+          <button type="button" class="btn btn--primary" (click)="retry()">Tentar novamente</button>
+        </div>
+      } @else if (!projects().length) {
+        <div class="state">
+          <span aria-hidden="true">🦊</span>
+          <p>Nenhum projeto público encontrado{{ searchedTerm() ? ' para “' + searchedTerm() + '”' : '' }}.</p>
+        </div>
+      } @else if (!visible().length) {
+        <div class="state">
+          <span aria-hidden="true">🧹</span>
+          <p>Nenhum projeto desta página corresponde aos filtros locais.</p>
+        </div>
+      } @else {
+        <ul class="cards">
+          @for (p of visible(); track p.id) {
+            <li class="card project" [class.card--active]="selected()?.id === p.id">
+              <div class="project__avatar" aria-hidden="true">
+                <span>{{ initials(p.name) }}</span>
+                @if (p.avatarUrl; as avatar) {
+                  <img [src]="avatar" alt="" loading="lazy" (error)="hideBrokenAvatar($event)" />
+                }
+              </div>
+              <div class="project__body">
+                <div class="card__meta">
+                  <span>{{ p.path }}</span>
+                  <span>· atividade {{ relativeTime(p.lastActivity) }}</span>
+                </div>
+                <h3 class="card__title">
+                  <button type="button" class="link-button" (click)="select(p)">{{ p.name }}</button>
+                </h3>
+                <p class="project__desc">{{ p.description }}</p>
+                @if (p.topics.length) {
+                  <div class="card__meta">
+                    @for (t of p.topics.slice(0, 5); track t) {
+                      <span class="badge badge--soft">{{ t }}</span>
+                    }
+                  </div>
+                }
+                <div class="card__actions">
+                  <span class="metric" title="Estrelas">★ {{ formatCompact(p.stars) }}</span>
+                  <span class="metric" title="Forks">⑂ {{ formatCompact(p.forks) }}</span>
+                  <button type="button" class="btn btn--ghost" (click)="select(p)">Ver ficha</button>
+                  <button
+                    type="button"
+                    class="btn"
+                    [class.btn--saved]="favoritesService.isFavorite(p.id)"
+                    [attr.aria-pressed]="favoritesService.isFavorite(p.id)"
+                    (click)="toggleFavorite(p)"
+                  >
+                    {{ favoritesService.isFavorite(p.id) ? '★ Favorito' : '☆ Favoritar' }}
+                  </button>
+                  <a class="btn btn--link" [href]="p.webUrl" target="_blank" rel="noopener">GitLab ↗</a>
+                </div>
+              </div>
+            </li>
+          }
+        </ul>
+
+        <nav class="pager" aria-label="Paginação dos projetos">
+          <button type="button" class="btn" (click)="goToPage(page() - 1)" [disabled]="page() === 1">← Anterior</button>
+          <span>
+            Página {{ page() }}@if (totalPages() !== null) { de {{ formatNumber(totalPages()!) }}}
+          </span>
+          <button type="button" class="btn" (click)="goToPage(page() + 1)" [disabled]="!hasNext()">Próxima →</button>
+        </nav>
+      }
+    </section>
+
+    @if (selected(); as p) {
+      <aside class="panel detail" aria-labelledby="detail-title">
+        <div class="detail__head">
+          <p class="eyebrow">Ficha do repositório</p>
+          <button type="button" class="icon-btn" (click)="closeDetail()" aria-label="Fechar ficha">✕</button>
+        </div>
+        <h2 id="detail-title">{{ p.name }}</h2>
+        <p class="muted">{{ p.fullName }}</p>
+        <p>{{ (detail() ?? p).description }}</p>
+
+        <dl class="detail__list">
+          <div><dt>Estrelas</dt><dd>★ {{ formatNumber((detail() ?? p).stars) }}</dd></div>
+          <div><dt>Forks</dt><dd>{{ formatNumber((detail() ?? p).forks) }}</dd></div>
+          <div><dt>Namespace</dt><dd>{{ p.namespace }} ({{ namespaceKindLabel(p.namespaceKind) }})</dd></div>
+          <div><dt>Branch padrão</dt><dd>{{ (detail() ?? p).defaultBranch ?? 'Não informado' }}</dd></div>
+          <div><dt>Criado em</dt><dd>{{ formatDate(p.createdAt) }}</dd></div>
+          <div><dt>Última atividade</dt><dd>{{ formatDate(p.lastActivity) }} ({{ relativeTime(p.lastActivity) }})</dd></div>
+          @if (detail(); as d) {
+            @if (d.openIssues !== null) {
+              <div><dt>Issues abertas</dt><dd>{{ formatNumber(d.openIssues) }}</dd></div>
+            }
+            @if (d.license) {
+              <div><dt>Licença</dt><dd>{{ d.license }}</dd></div>
+            }
+          }
+        </dl>
+
+        <h3>Linguagens</h3>
+        @if (detailLoading()) {
+          <p class="muted" role="status">Carregando ficha e linguagens…</p>
+        } @else if (detailError(); as msg) {
+          <p class="alert alert--warn" role="alert">{{ msg }}</p>
+        } @else if (!languages().length) {
+          <p class="muted">Linguagens não informadas.</p>
+        } @else {
+          <ul class="langs">
+            @for (l of languages(); track l.name) {
+              <li>
+                <div class="langs__row"><span>{{ l.name }}</span><span>{{ l.percent.toLocaleString('pt-BR') }}%</span></div>
+                <div class="langs__bar" aria-hidden="true"><span [style.width.%]="l.percent"></span></div>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (p.topics.length) {
+          <h3>Tópicos</h3>
+          <div class="card__meta">
+            @for (t of p.topics; track t) {
+              <span class="badge badge--soft">{{ t }}</span>
+            }
+          </div>
+        }
+
+        <div class="card__actions">
+          <button
+            type="button"
+            class="btn"
+            [class.btn--saved]="favoritesService.isFavorite(p.id)"
+            (click)="toggleFavorite(p)"
+          >
+            {{ favoritesService.isFavorite(p.id) ? '★ Favorito' : '☆ Favoritar' }}
+          </button>
+          <a class="btn btn--link" [href]="p.webUrl" target="_blank" rel="noopener">Abrir no GitLab ↗</a>
+          @if (p.readmeUrl; as readme) {
+            <a class="btn btn--link" [href]="readme" target="_blank" rel="noopener">README ↗</a>
+          }
+        </div>
+      </aside>
+    }
+  </div>
+</main>
